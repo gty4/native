@@ -19,6 +19,7 @@
 
           &.base64 {
             overflow: auto;
+            caret-color: red; /* 光标颜色 */
           }
           &.base64:focus-visible {
             outline: none;
@@ -66,17 +67,17 @@
 
         // 预览源文件
         URL.revokeObjectURL(iframe.src);
-        iframe.src = URL.createObjectURL(file); // 此时可以通过 url 访问到源文件
+        iframe.src = URL.createObjectURL(file); // 此时可以通过 url 访问到源文件（临时的）
         try {
           // 展示源文件的 base64 字符串形式
-          section.textContent = await readAsDataURL(file); // 此时可以通过 base64 文本访问到源文件
+          section.textContent = await readAsDataURL(file); // 此时可以通过 base64 文本访问到源文件（永久的）
           // 准备 base64 文本文件下载链接
           const blob = new Blob([section.textContent], {
             type: "text/plain;charset=UTF-8",
             endings: "native",
           });
           URL.revokeObjectURL(a.href);
-          a.href = URL.createObjectURL(blob); // 此时可以通过 url 访问到 base64 文本
+          a.href = URL.createObjectURL(blob); // 此时可以通过 url 访问到 base64 文本（临时的）
           a.download = `${file.name}___base64.txt`;
         } catch (error) {
           console.error(error);
