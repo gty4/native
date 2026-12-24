@@ -4,6 +4,84 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Document</title>
+    <style>
+      .outer {
+        margin-top: 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        column-gap: 10px;
+
+        .inner {
+          flex: 1 1 0;
+          height: 300px;
+          border: 1px solid gray;
+
+          &.base64 {
+            overflow: auto;
+          }
+          &.base64:focus-visible {
+            outline: none;
+          }
+        }
+      }
+    </style>
   </head>
-  <body></body>
+  <body>
+    <h2>文件转base64工具</h2>
+    <div class="outer">
+      <input type="file" />
+      <a href="javascript:;">点我下载 base64 文本文件</a>
+    </div>
+
+    <div class="outer">
+      <iframe class="inner"></iframe>
+      <section class="inner base64" contenteditable="true"></section>
+    </div>
+
+    <script>
+      function readAsDataURL(blob) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.addEventListener("load", () => resolve(reader.result));
+          reader.addEventListener("error", () => reject(reader.error));
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      const input = document.querySelector("input");
+      const iframe = document.querySelector("iframe");
+      const section = document.querySelector("section");
+      const a = document.querySelector("a");
+
+      input.addEventListener("change", async (e) => {
+        // 获取源文件
+        let file = e.currentTarget.files[0];
+        // 添加字符集
+        file = new File([file], file.name, {
+          type: `${file.type || "text/plain"};charset=UTF-8`,
+          lastModified: file.lastModified,
+        });
+        console.log("file =", file);
+
+        // 预览源文件
+        URL.revokeObjectURL(iframe.src);
+        iframe.src = URL.createObjectURL(file); // 此时可以通过 url 访问到源文件
+        try {
+          // 展示源文件的 base64 字符串形式
+          section.textContent = await readAsDataURL(file); // 此时可以通过 base64 文本访问到源文件
+          // 准备 base64 文本文件下载链接
+          const blob = new Blob([section.textContent], {
+            type: "text/plain;charset=UTF-8",
+            endings: "native",
+          });
+          URL.revokeObjectURL(a.href);
+          a.href = URL.createObjectURL(blob); // 此时可以通过 url 访问到 base64 文本
+          a.download = `${file.name}___base64.txt`;
+        } catch (error) {
+          console.error(error);
+        }
+      });
+    </script>
+  </body>
 </html>
