@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      #container {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="container">
+      <div>
+        <input type="number" min="1" max="10" value="1" />
+        <button type="button"></button>
+      </div>
+      <!-- 提示 -->
+      <p></p>
+    </div>
+
+    <script>
+      const input = document.querySelector("input");
+      const btn = document.querySelector("button");
+      const tip = document.querySelector("p");
+
+      // 下载功能
+      function download(blob) {
+        const a = document.createElement("a");
+        a.download = "";
+        a.href = URL.createObjectURL(blob);
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+
+      // 按钮文字同步输入框
+      btn.textContent = `点我随机下载 [${+input.value}] 张图片`;
+      input.addEventListener("input", (e) => {
+        btn.textContent = `点我随机下载 [${+e.currentTarget.value}] 张图片`;
+      });
+
+      // 按钮点击事件
+      let randomId = 1;
+      btn.addEventListener("click", async () => {
+        const length = +input.value;
+        if (length === 0) return; // 下载 0 张就滚犊子
+        btn.disabled = true;
+        tip.textContent = "下载中...";
+
+        // 并发请求
+        const requestArr = new Array(length); // 创建一个长度为 length 的稀疏数组
+        requestArr.fill(null); // 内容全填充为 null（方便下面调用循环）
+        requestArr.forEach((_, index, arr) => {
+          arr[index] = fetch(
+            `https://picsum.photos/400?random=${randomId++}`, // 内容全填充为请求
+          );
+        });
+
+        // 接收所有响应
+        const responseArr = await Promise.allSettled(requestArr); // 等待所有 promise 敲定（要么已兑现，要么已拒绝）
+        for (const { status, value: res, reason } of responseArr) {
+          if (status === "fulfilled" && res) {
+            const blob = await res.blob();
+            download(blob);
+          } else {
+            console.log(reason.message);
+          }
+        }
+
+        btn.disabled = false;
+        tip.textContent =
+          "下载完成，如浏览器提示是否允许下载多个文件，请选择允许！";
+      });
+    </script>
+  </body>
+</html>
