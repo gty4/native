@@ -32,15 +32,7 @@
       const input = document.querySelector("input");
       const btn = document.querySelector("button");
       const tip = document.querySelector("p");
-
-      // 下载功能
-      function download(blob) {
-        const a = document.createElement("a");
-        a.download = "";
-        a.href = URL.createObjectURL(blob);
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      }
+      let blobUrlCacheList = [];
 
       // 按钮文字同步输入框
       btn.textContent = `点我随机下载 [${+input.value}] 张图片`;
@@ -86,11 +78,18 @@
 
         const resArr = await Promise.all(reqArr); // 等待所有 promise 兑现（上面已经处理了异常，所以这里 100% 会全部兑现）
         let successCount = 0;
+        blobUrlCacheList.forEach((v) => URL.revokeObjectURL(v)); // 记得先释放内存
+        blobUrlCacheList = []; // 然后再清空数组
         for (const blob of resArr) {
           // 虽然 100% 会全部兑现，但是有些兑现的值为 null，所以这里要判断
           if (blob) {
-            download(blob);
+            const a = document.createElement("a");
+            a.download = "";
+            a.href = URL.createObjectURL(blob);
+            a.click();
+
             successCount++;
+            blobUrlCacheList.push(a.href);
           }
         }
 
