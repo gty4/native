@@ -82,7 +82,7 @@
           a.href = URL.createObjectURL(blob); // 此时可以通过 url 访问到 base64 文本（临时的）
           a.download = `${file.name}___base64.txt`;
         } catch (error) {
-          console.error(error);
+          console.log("error =", error);
         }
       });
     </script>

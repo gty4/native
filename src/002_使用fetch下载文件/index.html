@@ -25,7 +25,7 @@
         <button type="button"></button>
       </div>
       <!-- 提示 -->
-      <p></p>
+      <p>如浏览器提示是否允许下载多个文件，请选择允许。</p>
     </div>
 
     <script>
@@ -39,7 +39,7 @@
         a.download = "";
         a.href = URL.createObjectURL(blob);
         a.click();
-        URL.revokeObjectURL(a.href);
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       }
 
       // 按钮文字同步输入框
@@ -51,36 +51,51 @@
       // 按钮点击事件
       let randomId = 1;
       btn.addEventListener("click", async () => {
-        const length = +input.value;
-        if (length === 0) return; // 下载 0 张就滚犊子
+        const length = +input.value; // 下载 length 张图片
+        if (!Number.isInteger(length) || length < 1 || length > 10) {
+          tip.textContent = "请输入 1 到 10 的整数";
+          return;
+        }
         btn.disabled = true;
         tip.textContent = "下载中...";
 
         // 使用 fetch 获取图片而不直接用原生 img 请求获取，优势在于 fetch 发请求可以携带自定义请求头，例如 token
         // 假如后端的图片静态资源需要 token 才能获取，此时就只能用 fetch，因为原生 img 请求无法携带自定义请求头
-        // 并发请求
-        const requestArr = new Array(length); // 创建一个长度为 length 的稀疏数组
-        requestArr.fill(null); // 内容全填充为 null（方便下面调用循环）
-        requestArr.forEach((_, index, arr) => {
-          arr[index] = fetch(
-            `https://picsum.photos/400?random=${randomId++}`, // 内容全填充为请求
-          );
-        });
 
-        // 接收所有响应
-        const responseArr = await Promise.allSettled(requestArr); // 等待所有 promise 敲定（要么已兑现，要么已拒绝）
-        for (const { status, value: res, reason } of responseArr) {
-          if (status === "fulfilled" && res) {
-            const blob = await res.blob();
+        /* 并发请求，三种失败的情况全覆盖：
+        1、fetch() 失败。
+        2、fetch() 成功，但服务器响应的不是200-299状态码。
+        3、res.blob() 失败。*/
+        const reqArr = [];
+        for (let i = 0; i < length; i++) {
+          reqArr.push(
+            fetch(`https://picsum.photos/400?random=${randomId++}`)
+              .then((res) => {
+                if (!res.ok) {
+                  console.log("后端响应状态码为", res.status);
+                  return null;
+                }
+                return res.blob();
+              })
+              .catch((error) => {
+                console.log("error =", error);
+                return null;
+              }),
+          );
+        }
+
+        const resArr = await Promise.all(reqArr); // 等待所有 promise 兑现（上面已经处理了异常，所以这里 100% 会全部兑现）
+        let successCount = 0;
+        for (const blob of resArr) {
+          // 虽然 100% 会全部兑现，但是有些兑现的值为 null，所以这里要判断
+          if (blob) {
             download(blob);
-          } else {
-            console.log(reason.message);
+            successCount++;
           }
         }
 
         btn.disabled = false;
-        tip.textContent =
-          "下载完成，如浏览器提示是否允许下载多个文件，请选择允许！";
+        tip.textContent = `下载完成：成功 ${successCount} 张，失败 ${length - successCount} 张。`;
       });
     </script>
   </body>
