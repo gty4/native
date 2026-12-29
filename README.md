@@ -4,5 +4,5 @@
 
 ## 目录
 
-- [文件转base64](./src/001_文件转base64/index.html)
+- [文件和base64互转](./src/001_文件和base64互转/index.html)
 - [使用fetch下载文件](./src/002_使用fetch下载文件/index.html)
