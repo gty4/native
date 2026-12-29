@@ -4,34 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Document</title>
-    <style>
-      body {
-        margin: 0;
-      }
-      #container {
-        width: 100vw;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-      }
-    </style>
   </head>
   <body>
-    <div id="container">
-      <div>
-        <input type="number" min="1" max="10" value="1" />
-        <button type="button"></button>
-      </div>
-      <!-- 提示 -->
-      <p>如浏览器提示是否允许下载多个文件，请选择允许。</p>
+    <p style="color: red">如浏览器提示是否允许下载多个文件，请选择允许。</p>
+    <div>
+      <input type="number" min="1" max="10" value="3" />
+      <button type="button"></button>
     </div>
+
+    <!-- 提示 -->
+    <p id="tip"></p>
+    <!-- 进度列表 -->
+    <ol id="progressList"></ol>
 
     <script>
       const input = document.querySelector("input");
       const btn = document.querySelector("button");
-      const tip = document.querySelector("p");
+      const tip = document.querySelector("#tip");
+      const progressList = document.querySelector("#progressList");
       let blobUrlCacheList = [];
 
       // 按钮文字同步输入框
@@ -39,6 +29,41 @@
       input.addEventListener("input", (e) => {
         btn.textContent = `点我随机下载 [${+e.currentTarget.value}] 张图片`;
       });
+
+      // 清除进度并初始化占位
+      function clearProgressAndInit(length) {
+        progressList.innerHTML = "";
+        for (let i = 0; i < length; i++) {
+          progressList.insertAdjacentHTML("beforeend", `<li>下载开始</li>`);
+        }
+      }
+
+      // 展示下载进度并获取 blob
+      async function showProgressAndGetBlob(res, index) {
+        const reader = res.body.getReader(); // 流读取器
+        const totalLength = res.headers.get("content-length") || "?"; // 总字节数
+        let receivedLength = 0; // 目前收到的字节数
+        const chunks = []; // Uint8Array 组成的数组
+
+        // 循环读取，直到读完
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            progressList.children[index].textContent =
+              `下载完成🎉: ${receivedLength}/${totalLength} 字节`;
+            break;
+          }
+          receivedLength += value.length; // 累加字节长度
+          chunks.push(value); // 保存每个块
+          progressList.children[index].textContent =
+            `下载中: ${receivedLength}/${totalLength} 字节`;
+        }
+
+        // 返回 blob
+        return new Blob(chunks, {
+          type: res.headers.get("content-type") || "",
+        });
+      }
 
       // 按钮点击事件
       let randomId = 1;
@@ -49,7 +74,9 @@
           return;
         }
         btn.disabled = true;
+        input.disabled = true;
         tip.textContent = "下载中...";
+        clearProgressAndInit(length); // 清除进度并初始化占位
 
         // 使用 fetch 获取图片而不直接用原生 img 请求获取，优势在于 fetch 发请求可以携带自定义请求头，例如 token
         // 假如后端的图片静态资源需要 token 才能获取，此时就只能用 fetch，因为原生 img 请求无法携带自定义请求头
@@ -64,37 +91,44 @@
             fetch(`https://picsum.photos/400?random=${randomId++}`)
               .then((res) => {
                 if (!res.ok) {
-                  console.log("后端响应状态码为", res.status);
+                  progressList.children[i].textContent =
+                    `下载失败：后端响应状态码为 ${res.status}`;
                   return null;
                 }
-                return res.blob();
+                return showProgressAndGetBlob(res, i); // 展示下载进度并获取 blob
               })
               .catch((error) => {
-                console.log("error =", error);
+                progressList.children[i].textContent =
+                  `下载失败：${error.message}`;
                 return null;
               }),
           );
         }
 
-        const resArr = await Promise.all(reqArr); // 等待所有 promise 兑现（上面已经处理了异常，所以这里 100% 会全部兑现）
-        let successCount = 0;
-        blobUrlCacheList.forEach((v) => URL.revokeObjectURL(v)); // 记得先释放内存
-        blobUrlCacheList = []; // 然后再清空数组
-        for (const blob of resArr) {
-          // 虽然 100% 会全部兑现，但是有些兑现的值为 null，所以这里要判断
-          if (blob) {
-            const a = document.createElement("a");
-            a.download = "";
-            a.href = URL.createObjectURL(blob);
-            a.click();
+        try {
+          const resArr = await Promise.all(reqArr); // 等待所有 promise 兑现（上面已经处理了异常，所以这里 100% 会全部兑现）
+          let successCount = 0;
+          blobUrlCacheList.forEach((v) => URL.revokeObjectURL(v)); // 记得先释放内存
+          blobUrlCacheList = []; // 然后再清空数组
+          for (const blob of resArr) {
+            // 虽然 100% 会全部兑现，但是有些兑现的值为 null，所以这里要判断
+            if (blob) {
+              const a = document.createElement("a");
+              a.download = "";
+              a.href = URL.createObjectURL(blob);
+              a.click();
 
-            successCount++;
-            blobUrlCacheList.push(a.href);
+              successCount++;
+              blobUrlCacheList.push(a.href);
+            }
           }
+          tip.textContent = `下载完成：成功 ${successCount} 张，失败 ${length - successCount} 张。`;
+        } catch (error) {
+          tip.textContent = `下载出错：${error.message}`;
+        } finally {
+          btn.disabled = false;
+          input.disabled = false;
         }
-
-        btn.disabled = false;
-        tip.textContent = `下载完成：成功 ${successCount} 张，失败 ${length - successCount} 张。`;
       });
     </script>
   </body>
