@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <style>
+      .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+
+        iframe,
+        textarea {
+          box-sizing: border-box; /* 给元素设置的宽、高，包含了 border 和 padding 在内 */
+          flex: 1 1 300px; /* 控制当前元素宽度 */
+          height: 200px;
+          border: 1px solid #ddd;
+        }
+        textarea {
+          resize: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div style="text-align: center; color: red">
+      注：有些文件无法预览，但是下载链接还是有效的。(大文件可能会失效)
+    </div>
+
+    <h2 style="margin: 0">文件 >>> base64</h2>
+    <div class="row">
+      <iframe id="viewImportSource" src="about:blank"></iframe>
+      <textarea
+        id="viewExportBase64"
+        placeholder="预览转换后的base64文本(只读)"
+        readonly
+      ></textarea>
+    </div>
+    <div class="row">
+      <input id="importSourceBtn" type="file" />
+      <a id="exportBase64Link" href="javascript:" download="">
+        下载转换后的base64文本(.txt文件)
+      </a>
+    </div>
+
+    <h2 style="margin: 50px 0 0">base64 >>> 文件</h2>
+    <div class="row">
+      <textarea
+        id="viewImportBase64"
+        placeholder="粘贴base64文本,或点击下面的按钮导入一个base64文本(.txt文件)"
+      ></textarea>
+      <iframe id="viewExportSource" src="about:blank"></iframe>
+    </div>
+    <div class="row">
+      <input id="importBase64Btn" type="file" accept=".txt" />
+      <a id="exportSourceLink" href="javascript:" download="">
+        下载转换后的源文件
+      </a>
+    </div>
+
+    <script>
+      // 工具函数：将 blob 转换为 base64
+      function readAsDataURL(blob) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.addEventListener("load", () => resolve(reader.result));
+          reader.addEventListener("error", () => reject(reader.error));
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      // 允许预览的文件类型
+      function inWhitelist(fileType) {
+        const list = [
+          "text/",
+          "image/",
+          "video/",
+          "audio/",
+          "application/json",
+          "application/xml",
+          "application/pdf",
+        ];
+        return list.some((s) => fileType.startsWith(s));
+      }
+
+      {
+        const importSourceBtn = document.querySelector("#importSourceBtn");
+        const exportBase64Link = document.querySelector("#exportBase64Link");
+        const viewImportSource = document.querySelector("#viewImportSource");
+        const viewExportBase64 = document.querySelector("#viewExportBase64");
+
+        // 文件选择
+        importSourceBtn.addEventListener("change", async (e) => {
+          // 获取源文件
+          let file = e.currentTarget.files[0];
+          if (!file) return;
+          // 如果是文本类型，则添加字符集
+          if (file.type === "text/plain") {
+            file = new File([file], file.name, {
+              type: file.type + ";charset=UTF-8",
+              endings: "native",
+              lastModified: file.lastModified,
+            });
+          }
+
+          // 预览源文件
+          URL.revokeObjectURL(viewImportSource.src);
+          if (inWhitelist(file.type)) {
+            // 判断文件是否可以直接被浏览器打开，能被打开才进行预览
+            viewImportSource.src = URL.createObjectURL(file); // 此时可以通过 url 访问到源文件（临时的）
+          } else {
+            viewImportSource.src = "about:blank"; // 强制清空上一次的内容
+          }
+          try {
+            // 预览转换后的base64文本
+            viewExportBase64.value = await readAsDataURL(file); // 此时可以通过 base64 文本访问到源文件（永久的）
+
+            // 准备 base64 文本文件下载链接
+            const blob = new Blob([viewExportBase64.value], {
+              type: "text/plain;charset=UTF-8",
+              endings: "native",
+            });
+            URL.revokeObjectURL(exportBase64Link.href);
+            exportBase64Link.href = URL.createObjectURL(blob); // 此时可以通过 url 访问到 base64 文本（临时的）
+            exportBase64Link.download = `${file.name}___base64.txt`;
+          } catch (error) {
+            console.log("error =", error);
+
+            URL.revokeObjectURL(viewImportSource.src);
+            viewImportSource.src = "about:blank";
+            viewExportBase64.value = "";
+            URL.revokeObjectURL(exportBase64Link.href);
+            exportBase64Link.href = "javascript:";
+            exportBase64Link.download = "";
+          }
+        });
+      }
+
+      {
+        const importBase64Btn = document.querySelector("#importBase64Btn");
+        const exportSourceLink = document.querySelector("#exportSourceLink");
+        const viewImportBase64 = document.querySelector("#viewImportBase64");
+        const viewExportSource = document.querySelector("#viewExportSource");
+        let blobUrl = "";
+
+        function clear() {
+          URL.revokeObjectURL(blobUrl);
+          blobUrl = "";
+          viewExportSource.src = "about:blank";
+          exportSourceLink.href = "javascript:";
+          exportSourceLink.download = "";
+        }
+
+        // 预览转换后的源文件、准备源文件的下载链接
+        async function convert(base64Text, fileName) {
+          // 如果不满足格式，则清理
+          if (
+            !base64Text.startsWith("data:") ||
+            !base64Text.includes(";base64,")
+          ) {
+            return clear();
+          }
+
+          // 如果满足格式
+          try {
+            // 使用 fetch 解析 base64 文本，生成 url
+            const res = await fetch(base64Text);
+            const blob = await res.blob();
+            URL.revokeObjectURL(blobUrl);
+            blobUrl = URL.createObjectURL(blob);
+
+            // 预览转换后的源文件
+            const fileType = base64Text.split(";base64,")[0].split(":")[1];
+            if (inWhitelist(fileType)) {
+              // 判断文件是否可以直接被浏览器打开，能被打开才进行预览
+              viewExportSource.src = blobUrl;
+            } else {
+              viewExportSource.src = "about:blank";
+            }
+
+            // 准备源文件的下载链接
+            exportSourceLink.href = blobUrl;
+            if (fileName.endsWith("___base64.txt")) {
+              exportSourceLink.download = fileName.slice(0, -13);
+            } else {
+              exportSourceLink.download = fileName;
+            }
+          } catch {
+            clear();
+          }
+        }
+
+        // 文件选择
+        importBase64Btn.addEventListener("change", async (e) => {
+          const file = e.currentTarget.files[0];
+          if (!file) return;
+          if (
+            file.type !== "text/plain" &&
+            !file.name.toLowerCase().endsWith(".txt")
+          ) {
+            return alert("请选择一个 base64 文本文件");
+          }
+
+          // 预览转换前的base64文本
+          viewImportBase64.value = await file.text();
+
+          // 转换
+          convert(viewImportBase64.value.trim(), file.name);
+        });
+
+        // 文本输入
+        let timerId;
+        viewImportBase64.addEventListener("input", (e) => {
+          clearTimeout(timerId); // 防抖
+          const t = e.currentTarget; // 得先取出来，不然异步读可能读不到
+          timerId = setTimeout(
+            () => convert(t.value.trim(), "SourceFile"),
+            1000,
+          );
+        });
+      }
+    </script>
+  </body>
+</html>
